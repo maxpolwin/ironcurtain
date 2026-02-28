@@ -134,6 +134,17 @@ const MODEL_PRICING: ReadonlyArray<{ readonly match: string; readonly pricing: M
   { match: 'gemini-2.0-flash', pricing: { inputPerMillion: 0.1, outputPerMillion: 0.4, cacheReadPerMillion: 0.01 } },
   // Gemini 1.5 Pro ($1.25/$5/$0.125)
   { match: 'gemini-1.5-pro', pricing: { inputPerMillion: 1.25, outputPerMillion: 5, cacheReadPerMillion: 0.125 } },
+
+  // --- Local / Ollama ---
+  // Local models are free (running on user hardware)
+  { match: 'ollama', pricing: { inputPerMillion: 0, outputPerMillion: 0, cacheReadPerMillion: 0 } },
+  // Common local model names — also free
+  { match: 'llama', pricing: { inputPerMillion: 0, outputPerMillion: 0, cacheReadPerMillion: 0 } },
+  { match: 'mistral', pricing: { inputPerMillion: 0, outputPerMillion: 0, cacheReadPerMillion: 0 } },
+  { match: 'qwen', pricing: { inputPerMillion: 0, outputPerMillion: 0, cacheReadPerMillion: 0 } },
+  { match: 'codellama', pricing: { inputPerMillion: 0, outputPerMillion: 0, cacheReadPerMillion: 0 } },
+  { match: 'deepseek', pricing: { inputPerMillion: 0, outputPerMillion: 0, cacheReadPerMillion: 0 } },
+  { match: 'phi', pricing: { inputPerMillion: 0, outputPerMillion: 0, cacheReadPerMillion: 0 } },
 ];
 
 const FALLBACK_PRICING: ModelPricing = { inputPerMillion: 3, outputPerMillion: 15, cacheReadPerMillion: 0.3 };

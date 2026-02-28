@@ -18,13 +18,16 @@ import type { LanguageModelV3 } from '@ai-sdk/provider';
 import type { ResolvedUserConfig } from './user-config.js';
 
 /** Supported LLM provider identifiers. */
-export type ProviderId = 'anthropic' | 'google' | 'openai';
+export type ProviderId = 'anthropic' | 'google' | 'openai' | 'ollama';
 
 /** Default provider when no prefix is specified. */
 const DEFAULT_PROVIDER: ProviderId = 'anthropic';
 
 /** Known provider identifiers for validation. */
-const KNOWN_PROVIDERS = new Set<string>(['anthropic', 'google', 'openai']);
+const KNOWN_PROVIDERS = new Set<string>(['anthropic', 'google', 'openai', 'ollama']);
+
+/** Default Ollama base URL (OpenAI-compatible endpoint). */
+const DEFAULT_OLLAMA_BASE_URL = 'http://localhost:11434/v1';
 
 /**
  * Parsed model specifier. A "qualified model ID" has the form
@@ -76,7 +79,9 @@ export function parseModelId(qualifiedId: string): ParsedModelId {
  */
 export async function createLanguageModel(qualifiedId: string, config: ResolvedUserConfig): Promise<LanguageModelV3> {
   const { provider } = parseModelId(qualifiedId);
-  return createLanguageModelFromEnv(qualifiedId, resolveApiKeyForProvider(provider, config));
+  const apiKey = resolveApiKeyForProvider(provider, config);
+  const baseUrl = provider === 'ollama' ? (config.ollamaBaseUrl || DEFAULT_OLLAMA_BASE_URL) : undefined;
+  return createLanguageModelFromEnv(qualifiedId, apiKey, baseUrl);
 }
 
 /**
@@ -90,7 +95,11 @@ export async function createLanguageModel(qualifiedId: string, config: ResolvedU
  * @param apiKey - Explicit API key for the model's provider (empty string uses env/default)
  * @returns A LanguageModelV3 instance ready for use with generateText()
  */
-export async function createLanguageModelFromEnv(qualifiedId: string, apiKey: string): Promise<LanguageModelV3> {
+export async function createLanguageModelFromEnv(
+  qualifiedId: string,
+  apiKey: string,
+  baseUrl?: string,
+): Promise<LanguageModelV3> {
   const { provider, modelId } = parseModelId(qualifiedId);
   const key = apiKey || undefined;
 
@@ -107,6 +116,13 @@ export async function createLanguageModelFromEnv(qualifiedId: string, apiKey: st
       const { createOpenAI } = await import('@ai-sdk/openai');
       return createOpenAI({ apiKey: key })(modelId);
     }
+    case 'ollama': {
+      const { createOpenAI } = await import('@ai-sdk/openai');
+      return createOpenAI({
+        baseURL: baseUrl || DEFAULT_OLLAMA_BASE_URL,
+        apiKey: 'ollama', // Ollama ignores the API key but the SDK requires one
+      })(modelId);
+    }
   }
 }
 
@@ -122,5 +138,28 @@ export function resolveApiKeyForProvider(provider: ProviderId, config: ResolvedU
       return config.googleApiKey;
     case 'openai':
       return config.openaiApiKey;
+    case 'ollama':
+      return 'ollama'; // Ollama doesn't require an API key
+  }
+}
+
+/**
+ * Checks if an Ollama server is reachable at the given base URL.
+ * Returns true if the server responds, false on connection error or timeout.
+ */
+export async function isOllamaAvailable(baseUrl: string = DEFAULT_OLLAMA_BASE_URL): Promise<boolean> {
+  try {
+    // Ollama's OpenAI-compatible endpoint exposes /v1/models
+    const url = baseUrl.replace(/\/v1\/?$/, '') + '/api/tags';
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+      const response = await fetch(url, { signal: controller.signal });
+      return response.ok;
+    } finally {
+      clearTimeout(timeout);
+    }
+  } catch {
+    return false;
   }
 }

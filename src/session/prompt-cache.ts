@@ -95,5 +95,6 @@ export function createCacheStrategy(qualifiedModelId: string): PromptCacheStrate
   if (provider === 'anthropic') {
     return new AnthropicCacheStrategy();
   }
+  // Ollama, OpenAI, and Google all use automatic caching (or none) — no-op
   return new NoOpCacheStrategy();
 }

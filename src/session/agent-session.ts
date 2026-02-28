@@ -19,7 +19,8 @@ import {
   type ToolSet,
 } from 'ai';
 import { z } from 'zod';
-import { createLanguageModel } from '../config/model-provider.js';
+import { createLanguageModel, parseModelId } from '../config/model-provider.js';
+import { createFallbackModel } from './fallback-model.js';
 import { createLlmLoggingMiddleware, type LlmLogContext } from '../pipeline/llm-logger.js';
 import type { IronCurtainConfig } from '../config/types.js';
 import * as logger from '../logger.js';
@@ -338,7 +339,29 @@ export class AgentSession implements Session {
   }
 
   private async buildModel(): Promise<LanguageModel> {
-    const baseModel = await createLanguageModel(this.config.agentModelId, this.config.userConfig);
+    const agentModelId = this.config.agentModelId;
+    const { provider } = parseModelId(agentModelId);
+    const { localLlm } = this.config.userConfig;
+
+    let baseModel: LanguageModel;
+
+    // When using a local model (ollama) with fallback enabled, wrap in fallback model
+    if (provider === 'ollama' && localLlm.fallbackEnabled) {
+      const localModel = await createLanguageModel(agentModelId, this.config.userConfig);
+      const fallbackModel = await createLanguageModel(localLlm.fallbackModelId, this.config.userConfig);
+      baseModel = createFallbackModel({
+        localModel,
+        fallbackModel,
+        timeoutMs: localLlm.fallbackTimeoutSeconds * 1000,
+        maxConsecutiveFailures: localLlm.maxConsecutiveFailures,
+      });
+      logger.info(
+        `[agent] Using local model ${agentModelId} with fallback to ${localLlm.fallbackModelId}`,
+      );
+    } else {
+      baseModel = await createLanguageModel(agentModelId, this.config.userConfig);
+    }
+
     if (!this.config.llmLogPath) return baseModel;
 
     const logContext: LlmLogContext = { stepName: 'agent' };

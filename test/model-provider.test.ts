@@ -80,9 +80,14 @@ describe('parseModelId', () => {
     expect(result).toEqual({ provider: 'anthropic', modelId: 'claude-sonnet-4-6' });
   });
 
+  it('parses ollama:model-id', () => {
+    const result = parseModelId('ollama:llama3.2');
+    expect(result).toEqual({ provider: 'ollama', modelId: 'llama3.2' });
+  });
+
   it('throws on unknown provider prefix', () => {
     expect(() => parseModelId('unknown:model-id')).toThrow(
-      /Unknown model provider "unknown".*Supported providers: anthropic, google, openai/,
+      /Unknown model provider "unknown".*Supported providers: anthropic, google, ollama, openai/,
     );
   });
 
@@ -144,6 +149,27 @@ describe('createLanguageModel', () => {
     const { createAnthropic } = await import('@ai-sdk/anthropic');
     expect(createAnthropic).toHaveBeenCalled();
     expect(model).toHaveProperty('modelId', 'claude-sonnet-4-6');
+  });
+
+  it('creates an Ollama model via OpenAI provider with custom baseURL', async () => {
+    const config = createTestUserConfig({
+      ollamaBaseUrl: 'http://myhost:11434/v1',
+      localLlm: {
+        ollamaBaseUrl: 'http://myhost:11434/v1',
+        fallbackEnabled: false,
+        fallbackModelId: 'anthropic:claude-sonnet-4-6',
+        fallbackTimeoutSeconds: 30,
+        maxConsecutiveFailures: 3,
+      },
+    } as Partial<ResolvedUserConfig>);
+    const model = await createLanguageModel('ollama:llama3.2', config);
+
+    const { createOpenAI } = await import('@ai-sdk/openai');
+    expect(createOpenAI).toHaveBeenCalledWith({
+      baseURL: 'http://myhost:11434/v1',
+      apiKey: 'ollama',
+    });
+    expect(model).toHaveProperty('modelId', 'llama3.2');
   });
 
   it('throws on unknown provider', async () => {

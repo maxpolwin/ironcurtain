@@ -72,7 +72,7 @@ const qualifiedModelId = z
     {
       message:
         'Model ID must be "model-name" or "provider:model-name" ' +
-        'where provider is one of: anthropic, google, openai',
+        'where provider is one of: anthropic, google, openai, ollama',
     },
   );
 
@@ -124,6 +124,25 @@ const webSearchSchema = z
   })
   .optional();
 
+const localLlmSchema = z
+  .object({
+    /** Ollama base URL. Defaults to http://localhost:11434/v1. */
+    ollamaBaseUrl: z.url().optional(),
+    /**
+     * When enabled, the agent tries the local model first and automatically
+     * retries with the cloud fallback model on failure (timeout, malformed
+     * output, connection error).
+     */
+    fallbackEnabled: z.boolean().optional(),
+    /** Cloud model to fall back to when the local model fails. */
+    fallbackModelId: qualifiedModelId.optional(),
+    /** Max seconds to wait for the local model before falling back. */
+    fallbackTimeoutSeconds: z.number().int().min(5).max(300).optional(),
+    /** Max consecutive local failures before switching to cloud for the rest of the session. */
+    maxConsecutiveFailures: z.number().int().min(1).max(20).optional(),
+  })
+  .optional();
+
 const signalContainerSchema = z
   .object({
     image: z.string().min(1).optional(),
@@ -171,6 +190,7 @@ export const userConfigSchema = z.object({
   webSearch: webSearchSchema,
   serverCredentials: z.record(z.string(), z.record(z.string(), z.string().min(1))).optional(),
   signal: signalSchema,
+  localLlm: localLlmSchema,
 });
 
 /** Parsed config from ~/.ironcurtain/config.json. All fields optional. */
@@ -204,6 +224,15 @@ export interface ResolvedAuditRedactionConfig {
   readonly enabled: boolean;
 }
 
+/** Resolved local LLM config with all fields present. */
+export interface ResolvedLocalLlmConfig {
+  readonly ollamaBaseUrl: string;
+  readonly fallbackEnabled: boolean;
+  readonly fallbackModelId: string;
+  readonly fallbackTimeoutSeconds: number;
+  readonly maxConsecutiveFailures: number;
+}
+
 /** Resolved web search config with all fields present. */
 export interface ResolvedWebSearchConfig {
   readonly provider: WebSearchProvider | null;
@@ -228,6 +257,10 @@ export interface ResolvedUserConfig {
   readonly serverCredentials: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** Signal transport config. Null when Signal is not set up. */
   readonly signal: import('../signal/signal-config.js').ResolvedSignalConfig | null;
+  /** Local LLM configuration (Ollama). */
+  readonly localLlm: ResolvedLocalLlmConfig;
+  /** Convenience accessor for Ollama base URL (from localLlm). */
+  readonly ollamaBaseUrl: string;
 }
 
 /** Known fields derived from the schema. Used for unknown-field detection. */
@@ -538,6 +571,14 @@ function mergeWithDefaults(config: UserConfig): ResolvedUserConfig {
     },
     serverCredentials: config.serverCredentials ?? {},
     signal: resolveSignalFromUserConfig(config),
+    localLlm: {
+      ollamaBaseUrl: config.localLlm?.ollamaBaseUrl ?? 'http://localhost:11434/v1',
+      fallbackEnabled: config.localLlm?.fallbackEnabled ?? true,
+      fallbackModelId: config.localLlm?.fallbackModelId ?? 'anthropic:claude-sonnet-4-6',
+      fallbackTimeoutSeconds: config.localLlm?.fallbackTimeoutSeconds ?? 30,
+      maxConsecutiveFailures: config.localLlm?.maxConsecutiveFailures ?? 3,
+    },
+    ollamaBaseUrl: config.localLlm?.ollamaBaseUrl ?? 'http://localhost:11434/v1',
   };
 }
 
